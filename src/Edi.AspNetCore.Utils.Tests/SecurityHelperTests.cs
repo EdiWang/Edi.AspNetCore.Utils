@@ -99,6 +99,22 @@ public class SecurityHelperTests
     }
 
     [Theory]
+    [InlineData("http://100.64.0.1")]
+    [InlineData("http://198.18.0.1")]
+    [InlineData("http://203.0.113.1")]
+    [InlineData("http://224.0.0.1")]
+    [InlineData("http://[::1]")]
+    [InlineData("http://[fc00::1]")]
+    [InlineData("http://[fe80::1]")]
+    [InlineData("http://[2001:db8::1]")]
+    public void SterilizeLink_WithNonPublicLiteralAddress_ReturnsHash(string rawUrl)
+    {
+        var result = SecurityHelper.SterilizeLink(rawUrl);
+
+        Assert.Equal("#", result);
+    }
+
+    [Theory]
     [InlineData("http://8.8.8.8")]
     [InlineData("http://1.1.1.1")]
     [InlineData("http://93.184.216.34")]
@@ -127,118 +143,6 @@ public class SecurityHelperTests
 
         // Assert
         Assert.Equal("#", result);
-    }
-
-    #endregion
-
-    #region IsPrivateIP Tests
-
-    [Theory]
-    [InlineData("192.168.1.1", true)]
-    [InlineData("192.168.0.1", true)]
-    [InlineData("192.168.255.255", true)]
-    [InlineData("192.168.0.0", true)]
-    public void IsPrivateIP_With192_168Range_ReturnsTrue(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("10.0.0.0", true)]
-    [InlineData("10.0.0.1", true)]
-    [InlineData("10.255.255.255", true)]
-    [InlineData("10.10.10.10", true)]
-    public void IsPrivateIP_With10Range_ReturnsTrue(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("127.0.0.1", true)]
-    [InlineData("127.0.0.0", true)]
-    [InlineData("127.255.255.255", true)]
-    [InlineData("127.1.1.1", true)]
-    public void IsPrivateIP_With127Range_ReturnsTrue(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("172.16.0.0", true)]
-    [InlineData("172.16.0.1", true)]
-    [InlineData("172.31.255.255", true)]
-    [InlineData("172.20.10.5", true)]
-    [InlineData("172.25.100.200", true)]
-    public void IsPrivateIP_With172_16To31Range_ReturnsTrue(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("8.8.8.8", false)]
-    [InlineData("1.1.1.1", false)]
-    [InlineData("93.184.216.34", false)]
-    [InlineData("142.250.180.46", false)]
-    [InlineData("151.101.1.140", false)]
-    [InlineData("172.15.255.255", false)]
-    [InlineData("172.32.0.0", false)]
-    [InlineData("191.168.1.1", false)]
-    [InlineData("193.168.1.1", false)]
-    public void IsPrivateIP_WithPublicIP_ReturnsFalse(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("172.15.0.1", false)]
-    [InlineData("172.32.0.1", false)]
-    public void IsPrivateIP_WithEdgeCasesOutsidePrivateRange_ReturnsFalse(string ip, bool expected)
-    {
-        // Act
-        var result = SecurityHelper.IsPrivateIP(ip);
-
-        // Assert
-        Assert.Equal(expected, result);
-    }
-
-    [Theory]
-    [InlineData("not-an-ip")]
-    [InlineData("")]
-    [InlineData("256.256.256.256")]
-    public void IsPrivateIP_WithInvalidIP_ThrowsFormatException(string ip)
-    {
-        // Act & Assert
-        Assert.Throws<FormatException>(() => SecurityHelper.IsPrivateIP(ip));
-    }
-
-    [Fact]
-    public void IsPrivateIP_WithNull_ThrowsArgumentNullException()
-    {
-        // Arrange
-        string ip = null;
-
-        // Act & Assert
-        Assert.Throws<ArgumentNullException>(() => SecurityHelper.IsPrivateIP(ip));
     }
 
     #endregion

@@ -17,22 +17,7 @@ dotnet add package Edi.AspNetCore.Utils
 
 ### `ClientIPHelper`
 
-Extracts the real client IP address from an `HttpContext`, respecting common proxy and CDN forwarding headers.
-
-Checked headers (in order of preference):
-
-| Header | Used by |
-|---|---|
-| `X-Azure-ClientIP` | Azure Front Door |
-| `CF-Connecting-IP` | Cloudflare |
-| `X-Forwarded-For` | Standard proxy |
-| `X-Real-IP` | Nginx |
-| `X-Client-IP` | Apache |
-| `True-Client-IP` | Akamai / Cloudflare Enterprise |
-| `HTTP_X_FORWARDED_FOR` | IIS |
-| `HTTP_CLIENT_IP` | Alternative |
-
-Falls back to `RemoteIpAddress` when no public IP is found in headers. When a custom forwarded-for header is configured via `UseSmartXFFHeader`, the connection remote IP is returned directly.
+Returns the client IP address from `HttpContext.Connection.RemoteIpAddress`. Configure ASP.NET Core Forwarded Headers Middleware before calling this helper when the application runs behind a proxy. Raw forwarding headers are not read directly because clients can spoof them.
 
 ```csharp
 string ip = ClientIPHelper.GetClientIP(httpContext);
@@ -40,9 +25,37 @@ string ip = ClientIPHelper.GetClientIP(httpContext);
 
 ---
 
+### `IPAddressHelper`
+
+Classifies ordinary public Internet IPv4 and IPv6 addresses. Private, loopback, link-local, documentation, reserved, multicast, transition, tunneling, and other special-use addresses return `false`. IPv4-mapped IPv6 addresses are normalized before classification.
+
+```csharp
+bool publicIPv4 = IPAddressHelper.IsPublicIPAddress("8.8.8.8");       // true
+bool privateIPv4 = IPAddressHelper.IsPublicIPAddress("192.168.1.1"); // false
+bool loopbackIPv6 = IPAddressHelper.IsPublicIPAddress("::1");        // false
+```
+
+---
+
+### Public HTTP client safety
+
+`AddPublicHttpClientSafety` registers reusable DNS validation and HTTP connection services for applications that must fetch user-controlled public URLs.
+
+```csharp
+builder.Services.AddPublicHttpClientSafety();
+
+builder.Services.AddHttpClient<MyPublicUrlClient>()
+    .ConfigurePrimaryHttpMessageHandler(serviceProvider =>
+        serviceProvider.GetRequiredService<PublicHttpMessageHandlerFactory>().Create());
+```
+
+Use `IPublicHttpUrlValidator.IsPublicHttpUrlAsync` before business processing. The handler performs the authoritative check immediately before connecting and binds the socket to a checked address. It rejects hosts with any non-public DNS result and disables redirects, cookies, and proxy use. Applications must validate every redirect location before issuing the next request.
+
+---
+
 ### `SmartXFFHeaderExtensions`
 
-Middleware extension that configures `ForwardedHeaders` from `appsettings.json`. Automatically skips `KnownProxies` configuration when running in Docker.
+Middleware extension that configures `ForwardedHeaders` from `appsettings.json`.
 
 ```csharp
 app.UseSmartXFFHeader();
@@ -60,7 +73,7 @@ app.UseSmartXFFHeader();
 ```
 
 - `HeaderName` — custom forwarded-for header name (optional, max 40 chars, must be a valid HTTP header name).
-- `KnownProxies` — list of trusted proxy IP addresses (skipped in Docker environments).
+- `KnownProxies` — list of trusted proxy IP addresses. When empty or entirely invalid, ASP.NET Core's default loopback-only trusted proxies are retained. A valid explicit list replaces those defaults. Trust behavior does not change automatically in containers.
 
 ---
 
@@ -105,18 +118,10 @@ URL sanitization and password hashing utilities.
 
 #### `SterilizeLink`
 
-Sanitizes a URL against open-redirect and SSRF attacks. Returns `"#"` for invalid, loopback, or private-IP URLs.
+Sanitizes links by allowing local absolute paths and HTTP/HTTPS links. Literal IP hosts must be ordinary public Internet addresses. This method does not resolve DNS names and is not a replacement for the public HTTP client safety services when the server makes an outbound request.
 
 ```csharp
 string safe = SecurityHelper.SterilizeLink(rawUrl);
-```
-
-#### `IsPrivateIP`
-
-Tests whether an IPv4 address belongs to a private/LAN range (`10.x`, `172.16–31.x`, `192.168.x`, `127.x`).
-
-```csharp
-bool isPrivate = SecurityHelper.IsPrivateIP("192.168.1.1"); // true
 ```
 
 #### `HashPassword` / `GenerateSalt`

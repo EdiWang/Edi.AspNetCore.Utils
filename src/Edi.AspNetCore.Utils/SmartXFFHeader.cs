@@ -38,7 +38,6 @@ public static class SmartXFFHeaderExtensions
             else
             {
                 fho.ForwardedForHeaderName = headerName;
-                DomainDataHelper.SetAppDomainData("ForwardedHeaders_HeaderName", headerName);
             }
         }
     }
@@ -48,39 +47,39 @@ public static class SmartXFFHeaderExtensions
         var knownProxies = app.Configuration.GetSection($"{ForwardedHeadersSection}:{KnownProxiesKey}").Get<string[]>();
         if (knownProxies is { Length: > 0 })
         {
-            if (EnvironmentHelper.IsRunningInDocker())
-            {
-                app.Logger.LogWarning("Running in Docker, skip adding 'KnownProxies'.");
-            }
-            else
-            {
-                fho.ForwardLimit = null;
-                fho.KnownProxies.Clear();
+            var validProxies = new List<IPAddress>();
 
-                foreach (var ip in knownProxies)
+            foreach (var ip in knownProxies)
+            {
+                if (IPAddress.TryParse(ip, out var ipAddress))
                 {
-                    if (IPAddress.TryParse(ip, out var ipAddress))
-                    {
-                        fho.KnownProxies.Add(ipAddress);
-                    }
-                    else
-                    {
-                        app.Logger.LogWarning("Invalid IP address '{IpAddress}' in KnownProxies configuration.", ip);
-                    }
+                    validProxies.Add(ipAddress);
                 }
-
-                app.Logger.LogInformation("Added known proxies ({Count}): {Proxies}", knownProxies.Length, System.Text.Json.JsonSerializer.Serialize(knownProxies));
+                else
+                {
+                    app.Logger.LogWarning("Invalid IP address '{IpAddress}' in KnownProxies configuration.", ip);
+                }
             }
+
+            if (validProxies.Count == 0)
+            {
+                app.Logger.LogWarning("No valid trusted proxies are configured. ASP.NET Core's default trusted proxies will be used.");
+                return;
+            }
+
+            fho.ForwardLimit = null;
+            fho.KnownProxies.Clear();
+            fho.KnownIPNetworks.Clear();
+            foreach (var proxy in validProxies)
+            {
+                fho.KnownProxies.Add(proxy);
+            }
+
+            app.Logger.LogInformation("Added known proxies ({Count}): {Proxies}", validProxies.Count, System.Text.Json.JsonSerializer.Serialize(validProxies));
         }
         else
         {
-# if NET10_0
-            fho.KnownIPNetworks.Add(new(IPAddress.Any, 0));
-            fho.KnownIPNetworks.Add(new(IPAddress.IPv6Any, 0));
-#else
-            fho.KnownNetworks.Add(new(IPAddress.Any, 0));
-            fho.KnownNetworks.Add(new(IPAddress.IPv6Any, 0));
-#endif
+            app.Logger.LogWarning("No trusted proxies are configured. Forwarded headers will be accepted only from ASP.NET Core's default trusted proxies.");
         }
     }
 
