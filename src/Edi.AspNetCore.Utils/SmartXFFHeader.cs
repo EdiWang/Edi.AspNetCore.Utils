@@ -75,7 +75,8 @@ public static class SmartXFFHeaderExtensions
                 fho.KnownProxies.Add(proxy);
             }
 
-            app.Logger.LogInformation("Added known proxies ({Count}): {Proxies}", validProxies.Count, System.Text.Json.JsonSerializer.Serialize(validProxies));
+            var proxyList = string.Join(", ", validProxies.Select(proxy => proxy.ToString()));
+            app.Logger.LogInformation("Added known proxies ({Count}): {Proxies}", validProxies.Count, proxyList);
         }
         else
         {
